@@ -76,6 +76,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
+name = "cudarc"
+version = "0.19.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7359bf1de037ddada72729c3acec9b040f3468400c6e9e740b01ba0cd2e89562"
+dependencies = [
+ "libloading",
+]
+
+[[package]]
 name = "either"
 version = "1.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -112,6 +121,16 @@ name = "libc"
 version = "0.2.189"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
+
+[[package]]
+name = "libloading"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
+dependencies = [
+ "cfg-if",
+ "windows-link",
+]
 
 [[package]]
 name = "matrixmultiply"
@@ -263,16 +282,17 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "pixelmap"
-version = "0.4.1"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "731ef344fc39355f6fea85b2b54a70c3898e3b31dc8bbf3cbaf06dbf5285a65e"
+checksum = "64668894c5ffaa6edd7faf137eb60b6ead5de9788b37e6b56df97922881af2c6"
 dependencies = [
+ "cudarc",
  "rayon",
 ]
 
 [[package]]
 name = "pixelmap-multiview-py"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "numpy",
  "pixelmap_multiview",
@@ -282,9 +302,9 @@ dependencies = [
 
 [[package]]
 name = "pixelmap_multiview"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e515e5d8c5223b5c6e15bf6b48d4d0d39b2998a29b81dee01a90e1ddc3f3fcb"
+checksum = "a69fcdd0578d9c5eb363a3e726f3b08f9db9e8dbea1c4f49b88de73cf8024f4f"
 dependencies = [
  "nalgebra",
  "pixelmap",
@@ -491,6 +511,12 @@ dependencies = [
  "bytemuck",
  "safe_arch",
 ]
+
+[[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
 name = "zlib-rs"

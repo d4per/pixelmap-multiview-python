@@ -30,7 +30,11 @@ pip install "pixelmap-multiview-python[images]"  # plus Pillow, for load_photos(
 The distribution is `pixelmap-multiview-python`, and the import name is
 `pixelmap_multiview`. Wheels are published for Linux (x86-64, aarch64, musl), macOS (Apple
 silicon and Intel) and Windows (x86-64), for CPython 3.9 and newer. You only need a Rust
-toolchain to build from source.
+toolchain, 1.88 or newer, to build from source.
+
+The Linux and Windows wheels can also run on an NVIDIA GPU (see
+[Running on a GPU](#running-on-a-gpu)). You don't need to install anything else for
+that, and they work just the same on machines without one.
 
 ## Quick start
 
@@ -147,22 +151,24 @@ For a good capture:
 
 ## Time complexity
 
-Mapping the pairs dominates: N photos take N(N−1)/2 pixelmap runs, one after another, so
-the time grows with the square of the number of photos. Four photos make 6 pairs; the 23
-photos of the statue make 253. One pair of portrait 4:3 photos takes, by the size of the
-photos (width × height):
+Mapping the pairs dominates: N photos take N(N−1)/2 pixelmap runs, so the time grows with
+the square of the number of photos. Four photos make 6 pairs; the 23 photos of the statue
+make 253. One pair of portrait 4:3 photos takes, by the size of the photos (width ×
+height), on the CPU and with `gpu=True`:
 
 | Quality | 600×800 | 900×1200 | 1350×1800 | 2400×3200 |
 |---------|---------|----------|-----------|-----------|
-| low     | 0.25 s  | 0.24 s   | 0.23 s    | 0.24 s    |
-| medium  | 0.73 s  | 1.10 s   | 1.04 s    | 1.02 s    |
-| high    | 0.92 s  | 1.68 s   | 3.02 s    | 3.93 s    |
-| ultra   | 0.93 s  | 1.67 s   | 2.93 s    | 6.18 s    |
+| low     | 0.23 s / 0.02 s | 0.24 s / 0.02 s | 0.23 s / 0.02 s | 0.22 s / 0.02 s |
+| medium  | 0.64 s / 0.06 s | 0.89 s / 0.10 s | 0.95 s / 0.10 s | 0.96 s / 0.10 s |
+| high    | 0.86 s / 0.08 s | 1.50 s / 0.15 s | 2.71 s / 0.29 s | 3.53 s / 0.41 s |
+| ultra   | 0.87 s / 0.08 s | 1.51 s / 0.15 s | 2.68 s / 0.29 s | 5.46 s / 0.56 s |
 
-So the statue at `medium`, loaded at the default 1200 px, spends about four and a half
-minutes mapping pairs. These are medians over nine pairs (three runs over three of the
-statue photos), timed through `on_event` with `pixelmap_multiview` 0.2.0, on a six-core
-Intel Core i7-9750H laptop. Expect other machines to be proportionally faster or slower.
+So the statue at `medium`, loaded at the default 1200 px, spends nearly four minutes
+mapping pairs on the CPU, and under half a minute on the GPU. Each time is the pairs
+stage of a run on five of the statue photos (10 pairs), timed through `on_event` and
+divided by the number of pairs, with `pixelmap_multiview` 0.3.0 on a six-core Intel Core
+i7-9750H laptop and its GTX 1660 Ti, the laptop in its performance power mode. Expect
+other machines to be proportionally faster or slower.
 
 pixelmap scales both photos down to a working width before matching them: 400 px for
 `low`, 800 px for `medium`, 1600 px for `high` and 3200 px for `ultra`. It never scales
@@ -172,7 +178,40 @@ and `ultra` slow down as the photos grow. `ultra` is the same as `high` until th
 are wider than 1600 px. A wider working width also gives a denser mesh with more precise
 geometry: on 900 px-wide photos `high` gives about a quarter of the points that 0.1.2 did
 by scaling them up to 1600 px. Pass `load_photos` a larger `max_size` for a denser
-model. Runs are deterministic: the same photos, quality and `seed` give the same model.
+model. Runs are deterministic: the same photos, quality and `seed` give the same model
+on the CPU, and the same model on a given GPU.
+
+## Running on a GPU
+
+Pass `gpu=True` and pixelmap maps the pairs on an NVIDIA GPU, about ten times as fast:
+
+```python
+print(pmv.gpu_name())  # NVIDIA GeForce GTX 1660 Ti, or GpuError saying why there is none
+model = pmv.reconstruct(photos, quality="high", gpu=True)
+```
+
+The rest of a run stays on the CPU, so a whole run gains less than the pairs do. Five of
+the statue photos at 1350×1800 and `high` took 34 s on the CPU and 10 s with `gpu=True`;
+at the default 1200 px and `medium`, 11 s and 4 s. The more photos, the larger the share
+the pairs take and the more the GPU saves. `gpu` also takes a device index, such as
+`gpu=1` for the second GPU, and `Job` takes it as well.
+
+- **What it needs:** an NVIDIA GPU of compute capability 7.5 (Turing: GTX 16xx, RTX 20xx,
+  T4) or newer, and a driver for CUDA 12.0 or newer (525.60 or newer on Linux, 527.41 on
+  Windows), on Linux, Windows or WSL2. You don't need the CUDA toolkit: the kernels ship
+  inside the wheel and the driver is loaded when a run asks for the GPU. macOS has no GPU
+  support, and `pmv.GPU_SUPPORT` is `False` there.
+- **When it can't be used:** the call raises `GpuError` (also a `RuntimeError`) before the
+  run starts, and the message says why: no driver, an old one, no such device, or an
+  older GPU. Nothing falls back to the CPU behind your back. Leave `gpu` out to use the
+  CPU.
+- **The device stays open.** Opening it takes about a second, so the first run that asks
+  for it opens it and every later run in the process reuses it.
+- **The result:** the same events, in the same order, and a model as good as the CPU's.
+  It is not identical, since the GPU settles ties between equally scoring candidates
+  differently, but a seed still gives the same model on the same GPU. Two pairs are mapped
+  at a time, and the photos scaled for them are kept, up to 1 GiB, on the GPU and in
+  memory.
 
 ## Tuning the correspondence
 
@@ -203,6 +242,9 @@ pip install maturin pytest pillow ruff numpy
 maturin develop --release   # release matters: the tests run whole reconstructions
 pytest
 ```
+
+Building needs Rust 1.88 or newer, and no CUDA toolkit. The GPU tests run on the first CUDA
+device and are skipped on a machine without one, CI included.
 
 ## License
 

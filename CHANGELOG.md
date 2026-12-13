@@ -4,6 +4,35 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.3.0 - 2026-12-12
+
+### Added
+
+- A `gpu` keyword for `reconstruct` and `Job`, which maps the pairs on an NVIDIA GPU
+  through CUDA: `gpu=True` for the first device, or a device index. Mapping the pairs is
+  most of a run, and on a GPU it is several times as fast from `medium` up. It needs a
+  GPU of compute capability 7.5 (Turing) or newer and a driver for CUDA 12.0 or newer, on
+  Linux or Windows. It needs no CUDA toolkit, and the wheels work as before on a machine
+  without a GPU. The device is opened when the call is made, so one that cannot be used
+  raises before the run starts, and it stays open for later runs. The GPU's model is as
+  good as the CPU's but not identical to it, and a seed still gives the same model on the
+  same device. The default is still the CPU.
+- `GpuError`, a `RuntimeError` too, raised when the device cannot be opened (`stage`
+  `"input"`) or fails while mapping a pair (`stage` `"pairs"`, with the pair as `pair`).
+- `gpu_name(device=0)`, which opens a device and returns its name, to check that
+  `gpu=` will work.
+- `GPU_SUPPORT`, whether the build has GPU support: `True` on Linux and Windows,
+  `False` on macOS.
+
+### Changed
+
+- Built against `pixelmap_multiview` 0.3.0 and pixelmap 0.5.0. On the CPU the model is the
+  same as 0.2.0's, bit for bit, and mapping each pair takes about 10% less time at
+  `high` and `ultra`, since pixelmap scales photos faster.
+- Building from source needs Rust 1.88, up from 1.83, for pixelmap's CUDA support.
+- The README's timings are re-measured against 0.3.0, with the GPU's time beside the
+  CPU's, and the README has a new section on running on a GPU.
+
 ## 0.2.0 - 2026-11-22
 
 ### Added

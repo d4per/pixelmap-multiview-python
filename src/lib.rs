@@ -7,6 +7,7 @@
 mod convert;
 mod errors;
 mod events;
+mod gpu;
 mod job;
 mod model;
 
@@ -33,8 +34,11 @@ fn photos(arrays: Vec<PyReadonlyArray3<'_, u8>>) -> PyResult<Vec<Arc<Photo>>> {
 /// The crate's `Options`, from arguments the Python layer has already checked.
 ///
 /// `focal_kind` is `"unknown"`, `"35mm"` or `"pixels"`, with `focal_value` in those units.
+/// `gpu` is the ordinal of the CUDA device to map the pairs on, opened here so that one
+/// that cannot be used raises before the run starts.
 #[allow(clippy::too_many_arguments)]
 fn options(
+    py: Python<'_>,
     quality: &str,
     focal_kind: &str,
     focal_value: f64,
@@ -43,6 +47,7 @@ fn options(
     max_texture_size: usize,
     neighborhood_radius: Option<usize>,
     init_neighborhood_radius: Option<usize>,
+    gpu: Option<usize>,
 ) -> PyResult<Options> {
     let quality =
         Quality::from_str(quality).map_err(|err| PyValueError::new_err(err.to_string()))?;
@@ -68,14 +73,15 @@ fn options(
             )));
         }
     }
-    Ok(Options::new()
+    let options = Options::new()
         .quality(quality)
         .focal(focal)
         .seed(seed)
         .refine_focal(refine_focal)
         .max_texture_size(max_texture_size)
         .neighborhood_radius(neighborhood_radius)
-        .init_neighborhood_radius(init_neighborhood_radius))
+        .init_neighborhood_radius(init_neighborhood_radius);
+    gpu::apply(py, options, gpu)
 }
 
 /// Reconstructs a model from photos, blocking until it is done.
@@ -85,7 +91,7 @@ fn options(
 /// stopped. Signals are checked at every event, not only when there is a callback, so
 /// Ctrl-C works without one.
 #[pyfunction]
-#[pyo3(signature = (photos, quality, focal_kind, focal_value, seed, refine_focal, max_texture_size, neighborhood_radius, init_neighborhood_radius, on_event))]
+#[pyo3(signature = (photos, quality, focal_kind, focal_value, seed, refine_focal, max_texture_size, neighborhood_radius, init_neighborhood_radius, gpu, on_event))]
 #[allow(clippy::too_many_arguments)]
 fn run(
     py: Python<'_>,
@@ -98,9 +104,11 @@ fn run(
     max_texture_size: usize,
     neighborhood_radius: Option<usize>,
     init_neighborhood_radius: Option<usize>,
+    gpu: Option<usize>,
     on_event: Option<Py<PyAny>>,
 ) -> PyResult<model::Model> {
     let options = options(
+        py,
         quality,
         focal_kind,
         focal_value,
@@ -109,6 +117,7 @@ fn run(
         max_texture_size,
         neighborhood_radius,
         init_neighborhood_radius,
+        gpu,
     )?;
     let photos = self::photos(photos)?;
 
@@ -148,9 +157,10 @@ fn run(
 /// Nothing is validated here, as in the crate: anything wrong with the photos comes back
 /// from `join` as the same exception `run` would have raised.
 #[pyfunction]
-#[pyo3(signature = (photos, quality, focal_kind, focal_value, seed, refine_focal, max_texture_size, neighborhood_radius, init_neighborhood_radius))]
+#[pyo3(signature = (photos, quality, focal_kind, focal_value, seed, refine_focal, max_texture_size, neighborhood_radius, init_neighborhood_radius, gpu))]
 #[allow(clippy::too_many_arguments)]
 fn start(
+    py: Python<'_>,
     photos: Vec<PyReadonlyArray3<'_, u8>>,
     quality: &str,
     focal_kind: &str,
@@ -160,8 +170,10 @@ fn start(
     max_texture_size: usize,
     neighborhood_radius: Option<usize>,
     init_neighborhood_radius: Option<usize>,
+    gpu: Option<usize>,
 ) -> PyResult<job::Job> {
     let options = options(
+        py,
         quality,
         focal_kind,
         focal_value,
@@ -170,6 +182,7 @@ fn start(
         max_texture_size,
         neighborhood_radius,
         init_neighborhood_radius,
+        gpu,
     )?;
     Ok(job::Job::new(pixelmap_multiview::Job::start(
         self::photos(photos)?,
@@ -207,6 +220,7 @@ fn _pixelmap_multiview(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<job::Job>()?;
     m.add_function(wrap_pyfunction!(run, m)?)?;
     m.add_function(wrap_pyfunction!(start, m)?)?;
+    m.add_function(wrap_pyfunction!(gpu::gpu_name, m)?)?;
     m.add_function(wrap_pyfunction!(_synthetic_orbit, m)?)?;
     m.add("MIN_VIEWS", pixelmap_multiview::MIN_VIEWS)?;
     m.add("MIN_PAIR_COVERAGE", pixelmap_multiview::MIN_PAIR_COVERAGE)?;
@@ -216,6 +230,7 @@ fn _pixelmap_multiview(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
     m.add("MIN_DIMENSION", pixelmap_multiview::pixelmap::MIN_DIMENSION)?;
     m.add("MAX_NEIGHBORHOOD_RADIUS", MAX_NEIGHBORHOOD_RADIUS)?;
+    m.add("GPU_SUPPORT", gpu::SUPPORTED)?;
     m.add(
         "STAGES",
         Stage::ALL

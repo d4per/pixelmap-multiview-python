@@ -1,8 +1,9 @@
 [package]
 name = "pixelmap-multiview-py"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
-rust-version = "1.83"
+# 1.88 for pixelmap's `cuda` feature, which every build but macOS turns on.
+rust-version = "1.88"
 description = "Python bindings for the pixelmap_multiview crate"
 license = "MIT"
 # The distribution goes to PyPI, not crates.io. The name here only has to avoid
@@ -17,11 +18,18 @@ crate-type = ["cdylib"]
 [dependencies]
 # `pixelmap` and `nalgebra` are reached through this crate's re-exports, so they are
 # always the versions it was built against.
-pixelmap_multiview = "0.2.0"
+pixelmap_multiview = "0.3.0"
 pyo3 = { version = "0.29", features = ["abi3-py39", "extension-module"] }
 numpy = "0.29"
 # The crate does no I/O, so encoding the texture atlas is ours to do.
 png = "0.17"
+
+# GPU support everywhere pixelmap has it: Linux and Windows. It costs nothing to build or
+# to run without a GPU: the kernels ship as PTX and the CUDA driver is loaded at run time,
+# so neither the toolkit nor a driver is needed until a run asks for a device. Cargo
+# unifies this with the dependency above, so the code tests for the target, not a feature.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+pixelmap_multiview = { version = "0.3.0", features = ["cuda"] }
 
 [profile.release]
 # This repo is its own workspace root, so it does not inherit the crate's tuned

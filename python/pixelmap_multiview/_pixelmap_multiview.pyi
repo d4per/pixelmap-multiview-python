@@ -12,6 +12,7 @@ from numpy.typing import NDArray
 MIN_VIEWS: int
 MIN_DIMENSION: int
 MAX_NEIGHBORHOOD_RADIUS: int
+GPU_SUPPORT: bool
 MIN_PAIR_COVERAGE: float
 DEFAULT_MAX_TEXTURE_SIZE: int
 STAGES: list[tuple[str, str]]
@@ -75,6 +76,7 @@ def run(
     max_texture_size: int,
     neighborhood_radius: int | None,
     init_neighborhood_radius: int | None,
+    gpu: int | None,
     on_event: Callable[[str, dict[str, Any]], None] | None,
 ) -> Model: ...
 def start(
@@ -87,7 +89,9 @@ def start(
     max_texture_size: int,
     neighborhood_radius: int | None,
     init_neighborhood_radius: int | None,
+    gpu: int | None,
 ) -> Job: ...
+def gpu_name(ordinal: int) -> str: ...
 def _synthetic_orbit(
     scene: str, views: int, spread_deg: float, width: int, height: int
 ) -> list[NDArray[np.uint8]]: ...

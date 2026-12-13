@@ -20,6 +20,13 @@ use crate::convert::variant_name;
 pub fn to_pyerr(py: Python<'_>, err: Error) -> PyErr {
     let message = err.to_string();
     let stage = stage_name(err.stage());
+    // A device that failed mid-run says nothing about the photos, so it is not a
+    // `ReconstructionError` but the same `GpuError` as one that would not open.
+    if let Error::Correspondence { pair, source } = &err {
+        if is_gpu(source) {
+            return gpu_error(py, &message, &stage, Some((pair.a().0, pair.b().0)));
+        }
+    }
     let reason = variant_name(&err);
     let class = match &err {
         Error::TooFewPhotos { .. }
@@ -35,6 +42,29 @@ pub fn to_pyerr(py: Python<'_>, err: Error) -> PyErr {
         kwargs.set_item("reason", &reason)?;
         fields(&err, kwargs)
     })
+}
+
+/// A `GpuError`: the CUDA device could not be opened (`stage` `"input"`), or failed while
+/// mapping `pair` (`stage` `"pairs"`). Its `reason` is always `"gpu"`.
+pub fn gpu_error(py: Python<'_>, message: &str, stage: &str, pair: Option<(u32, u32)>) -> PyErr {
+    build(py, "GpuError", message, |kwargs| {
+        kwargs.set_item("stage", stage)?;
+        kwargs.set_item("reason", "gpu")?;
+        match pair {
+            Some(pair) => kwargs.set_item("pair", pair),
+            None => Ok(()),
+        }
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_gpu(err: &pixelmap_multiview::pixelmap::Error) -> bool {
+    matches!(err, pixelmap_multiview::pixelmap::Error::Gpu { .. })
+}
+
+#[cfg(target_os = "macos")]
+fn is_gpu(_err: &pixelmap_multiview::pixelmap::Error) -> bool {
+    false
 }
 
 /// A `pixelmap::Error` from turning an array into a photo. The Python layer has already

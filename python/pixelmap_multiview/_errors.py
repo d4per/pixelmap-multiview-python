@@ -14,6 +14,7 @@ __all__ = [
     "InvalidInputError",
     "ReconstructionError",
     "CancelledError",
+    "GpuError",
 ]
 
 
@@ -61,3 +62,16 @@ class ReconstructionError(PixelmapMultiviewError):
 
 class CancelledError(PixelmapMultiviewError):
     """The run was stopped by :meth:`Job.cancel`. :attr:`stage` says where."""
+
+
+class GpuError(PixelmapMultiviewError, RuntimeError):
+    """The GPU asked for with ``gpu=`` could not be used.
+
+    Raised when the call is made if the device cannot be opened: no CUDA driver or one
+    older than CUDA 12.0, no device with that index, a device older than compute
+    capability 7.5, or a build without GPU support (macOS). :attr:`stage` is then
+    ``"input"``. Raised from the run if the device fails while mapping a pair, with
+    :attr:`stage` ``"pairs"`` and the pair's two photo indices as ``pair``. Either way
+    :attr:`reason` is ``"gpu"`` and the message is the driver's. Run again without
+    ``gpu`` to use the CPU.
+    """
